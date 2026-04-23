@@ -1,0 +1,300 @@
+Pure Query Writing
+
+Purpose
+- This file covers writing Pure queries and service query bodies.
+- Focus:
+  - object-shaped queries
+  - `from(mapping, runtime)`
+  - graph fetch
+  - serialization
+  - path/projection/TDS boundaries
+  - tabular output basics
+- It does not cover DataSpace authoring.
+
+Core Mental Model
+- Queries are still Pure expressions.
+- Pipelines are ordinary syntax.
+- Object-shaped and tabular queries are different mental models.
+- `from()` is an execution-boundary tool, not decoration.
+
+Object-Shaped Query Basics
+- Common building blocks:
+  - `.all()`
+  - `filter`
+  - `map`
+  - `exists`
+  - `sortBy`
+  - `graphFetch(...)`
+  - `serialize(...)`
+  - `from(mapping, runtime)`
+
+Minimal object query
+```pure
+demo::Person.all()
+  ->graphFetch(#{demo::Person{firstName,lastName}}#)
+  ->serialize(#{demo::Person{firstName,lastName}}#)
+```
+
+Filtered object query
+```pure
+demo::Person.all()
+  ->filter(p|$p.lastName == 'Smith')
+  ->graphFetch(#{demo::Person{firstName,lastName}}#)
+  ->serialize(#{demo::Person{firstName,lastName}}#)
+```
+
+Parameterized query
+```pure
+lastName: String[1] |
+  demo::Person.all()
+    ->filter(p|$p.lastName == $lastName)
+    ->graphFetch(#{demo::Person{firstName,lastName}}#)
+    ->serialize(#{demo::Person{firstName,lastName}}#)
+```
+
+Graph Fetch Trees
+- Graph fetch selects an object subgraph.
+- It is not a navigation path.
+- It is not a projection declaration.
+
+Simple graph fetch
+```pure
+#{
+  Firm
+  {
+    employees
+    {
+      address
+    }
+  }
+}#
+```
+
+Aliased and qualified graph fetch
+```pure
+#{
+  Product
+  {
+    'displayName' : name,
+    synonymsByType(ProductSynonymType.CUSIP)
+    {
+      value
+    }
+  }
+}#
+```
+
+Subtype narrowing in graph fetch
+```pure
+#{
+  Firm
+  {
+    address->subType(@HeadquartersAddress)
+  }
+}#
+```
+
+Graph fetch guidance
+- Use it to declare the object graph you want.
+- Keep the tree close to the intended serialized shape.
+- Do not confuse it with path syntax or projection trees.
+
+Serialization
+- `serialize(...)` pairs naturally with `graphFetch(...)`.
+- The graph tree used for serialization typically mirrors the fetched shape.
+
+Example
+```pure
+demo::Person.all()
+  ->graphFetch(#{demo::Person{firstName,lastName}}#)
+  ->serialize(#{demo::Person{firstName,lastName}}#)
+```
+
+`from(mapping, runtime)`
+- `from()` connects a query to a mapping and runtime.
+- It changes how data is realized and where pushdown can happen.
+
+Example
+```pure
+{|
+  demo::Person.all()
+    ->filter(p|$p.lastName == 'Smith')
+    ->from(demo::PersonMapping, demo::AppRuntime)
+}
+```
+
+Important consequence
+- Moving `from()` can change pushdown and routing behavior.
+
+Service Query Shape
+- A service query is still a Pure lambda inside `execution: Single`.
+
+Minimal service query block
+```pure
+execution: Single
+{
+  query: |demo::Person.all()
+    ->graphFetch(#{demo::Person{firstName,lastName}}#)
+    ->serialize(#{demo::Person{firstName,lastName}}#);
+  mapping: demo::PersonMapping;
+  runtime: demo::AppRuntime;
+}
+```
+
+Parameterized service query block
+```pure
+execution: Single
+{
+  query: lastName: String[1] | demo::Person.all()
+    ->filter(p|$p.lastName == $lastName)
+    ->graphFetch(#{demo::Person{firstName,lastName}}#)
+    ->serialize(#{demo::Person{firstName,lastName}}#);
+  mapping: demo::PersonMapping;
+  runtime: demo::AppRuntime;
+}
+```
+
+Tabular Query Mental Model
+- When the result should be tabular, you are shaping rows and columns.
+- Do not pretend tabular output is just object traversal with different punctuation.
+- The practical split is:
+  - relation-style `project(~[...])` for the newer statically typed relation form
+  - TDS-style `project([...], [...])` for `TabularDataSet`
+- Pick the tabular family intentionally before writing the projection.
+
+Relation-style projection
+```pure
+demo::Person.all()->project(~[
+  'First Name': x|$x.firstName,
+  'Last Name': x|$x.lastName
+])
+```
+
+Single-column relation projection
+```pure
+demo::Person.all()->project(~['Full Name': x|$x.fullName()])
+```
+
+TDS-style projection
+```pure
+demo::Person.all()->project(
+  [x|$x.firstName, x|$x.lastName],
+  ['First Name', 'Last Name']
+)
+```
+
+What `project` is doing
+- `project` changes the result shape from an object stream into a tabular result.
+- After projecting to TDS, downstream logic should think in terms of rows and column accessors.
+- Do not continue writing the query as if each item were still a typed domain object.
+
+TDS-style projection with a derived column
+```pure
+demo::Person.all()->project(
+  [x|$x.firstName, x|$x.lastName, x|$x.fullName()],
+  ['First Name', 'Last Name', 'Full Name']
+)
+```
+
+Choosing relation-style vs TDS-style `project`
+- Choose relation-style `project(~[...])` when you want the newer relation-style projection form.
+- Choose TDS-style `project([...], [...])` when you explicitly want a `TabularDataSet`.
+- Do not mix the two syntaxes in one projection.
+
+TDS filtering
+```pure
+$tds->filter(row|$row.getInteger('age') >= 18)
+```
+
+TDS projection and filtering pipeline
+```pure
+demo::Person.all()
+  ->project(
+    [x|$x.firstName, x|$x.lastName, x|$x.age],
+    ['First Name', 'Last Name', 'Age']
+  )
+  ->filter(row|$row.getInteger('Age') >= 18)
+```
+
+TDS grouping
+```pure
+$tds->groupBy(row|$row.getString('Department'))
+```
+
+Row access guidance
+- After a TDS projection, use row-oriented access such as `getString(...)` and `getInteger(...)`.
+- Column labels matter; downstream row access must match the projected names.
+
+Important boundary
+- TDS rows are not the same as typed model objects.
+- Relation and TDS outputs belong to a different mental model than ordinary object navigation.
+
+Paths and `#...#` Family
+- Related forms exist beside core expressions, but they are not interchangeable.
+- Distinct forms:
+  - graph fetch tree
+  - navigation path
+  - projection tree payload
+  - tagged or untagged island
+  - inline TDS
+
+Navigation path
+```pure
+#/Firm/employees/address#
+```
+
+Navigation path with final identifier
+```pure
+#/Product/synonymsByType(ProductSynonymType.CUSIP)/value!cusipValue#
+```
+
+Projection declaration
+```pure
+Class demo::FirmProjection projects
+#demo::Firm
+{
+  *
+}#
+```
+
+Tagged island
+```pure
+#SQL{ SELECT FIRSTNAME FROM PERSON }#
+```
+
+Inline TDS
+```pure
+#TDS
+  name:String, age:Integer
+  Alice, 30
+  Bob, 25
+#
+```
+
+Important distinction
+- `#{...}#`, `#/...#`, projection payloads, tagged islands, and `#TDS ... #` share delimiters but do not share one meaning.
+
+Query Writing Workflow
+1. Decide whether the target result is object-shaped or tabular.
+2. Start with the smallest expression that returns the right root objects.
+3. Add `filter`, `map`, and helper functions only as needed.
+4. Add `from(mapping, runtime)` when binding to execution context.
+5. Add `graphFetch` and `serialize` for service-facing object output.
+6. Move to relation-style or TDS-style `project` only when the result must be tabular.
+7. Once projected, switch to row/column reasoning rather than domain-object reasoning.
+
+Common Mistakes
+- Treating `from()` as optional punctuation.
+- Mixing object-shaped and tabular thinking.
+- Using `project` without deciding whether the target is relation-style or TDS-style output.
+- Projecting to TDS and then continuing to navigate rows like typed domain objects.
+- Confusing graph fetch trees with navigation paths.
+- Overloading one query with too many concerns at once.
+- Using deep inline logic instead of small helper functions.
+
+Checklist
+1. Is the query object-shaped or tabular?
+2. Does `from()` belong here, and is it placed intentionally?
+3. Does the graph fetch tree match the output shape?
+4. If the output is tabular, is relation/TDS being used explicitly?
+5. Are paths, fetch trees, and islands being kept conceptually separate?

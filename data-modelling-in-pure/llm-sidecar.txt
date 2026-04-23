@@ -1,0 +1,74 @@
+Adjacent Topic Pointers
+- Mapping and store realization:
+  - pure-language-v3/EXTENSIONS_AND_SECTIONS.md
+  - pure-language-v3/EXAMPLES.md
+- Relational grammar:
+  - pure-language-v3/EXTENSIONS_AND_SECTIONS.md
+  - pure-language-v3/EXAMPLES.md
+- Runtime and connection:
+  - pure-language-v3/HANDBOOK.md
+  - pure-language-v3/EXTENSIONS_AND_SECTIONS.md
+  - pure-language-v3/RUNTIME_AND_GENERATION.md
+- Services and service store:
+  - pure-language-v3/EXTENSIONS_AND_SECTIONS.md
+  - pure-language-v3/EXAMPLES.md
+  - pure-language-v3/HOSTED_SERVICE.md
+- Graph fetch, paths, TDS, relation:
+  - pure-language-v3/HANDBOOK.md
+  - pure-language-v3/CORE_LANGUAGE.md
+  - pure-language-v3/GRAPH_PATH_AND_TDS.md
+  - pure-language-v3/STDLIB_AND_PIPELINES.md
+- Diagram, DataSpace, and other extensions:
+  - pure-language-v3/DIAGRAM.md
+  - pure-language-v3/DATASPACE.md
+  - pure-language-v3/OTHER_EXTENSIONS.md
+  - pure-language-v3/FUNCTION_ACTIVATORS.md
+- Tooling and internals:
+  - pure-language-v3/TOOLING_PARSER.md
+  - pure-language-v3/TOOLING_COMPILER.md
+  - pure-language-v3/TOOLING_EXTENSION_DEVELOPMENT.md
+
+Source Mapping by Handbook Chapter
+- README:
+  - pure-language-v3/HANDBOOK.md
+  - pure-language-v3/CORE_LANGUAGE.md
+  - pure-language-v3/TYPE_SYSTEM_AND_SEMANTICS.md
+- Why Pure for modelers:
+  - pure-language-v3/HANDBOOK.md
+  - pure-language-v3/TYPE_SYSTEM_AND_SEMANTICS.md
+  - pure-language-v3/REAL_WORK_PATTERNS.md
+- Shape of a model:
+  - pure-language-v3/CORE_LANGUAGE.md
+  - pure-language-v3/HANDBOOK.md
+  - pure-language-v3/EXTENSIONS_AND_SECTIONS.md
+- Types, multiplicity, values:
+  - pure-language-v3/TYPE_SYSTEM_AND_SEMANTICS.md
+  - pure-language-v3/CORE_LANGUAGE.md
+  - pure-language-v3/HANDBOOK.md
+- Core modeling constructs:
+  - pure-language-v3/CORE_LANGUAGE.md
+  - pure-language-v3/TYPE_SYSTEM_AND_SEMANTICS.md
+  - pure-language-v3/EXAMPLES.md
+- Executable modeling:
+  - pure-language-v3/STDLIB_AND_PIPELINES.md
+  - pure-language-v3/CORE_LANGUAGE.md
+  - pure-language-v3/TYPE_SYSTEM_AND_SEMANTICS.md
+  - pure-language-v3/EXAMPLES.md
+- Metadata and semantics:
+  - pure-language-v3/CORE_LANGUAGE.md
+  - pure-language-v3/TYPE_SYSTEM_AND_SEMANTICS.md
+  - pure-language-v3/REAL_WORK_PATTERNS.md
+- Patterns and mistakes:
+  - pure-language-v3/REAL_WORK_PATTERNS.md
+  - pure-language-v3/TYPE_SYSTEM_AND_SEMANTICS.md
+  - pure-language-v3/LLM_RULES.md for trap awareness only, not for reader-facing framing
+
+Final Compression
+- Pure is executable modeling.
+- Model meaning = structure + multiplicity + derivation + constraints + explicit metadata + small reusable logic.
+- Good Pure is explicit, small, collection-friendly, semantically honest, and bounded.
+- Most bad Pure reduces to one of:
+  - weak multiplicity thinking
+  - imperative habits
+  - blurred boundaries between model and delivery/runtime/platform concerns
+- A clean core model makes the wider Legend stack easier to use later.
