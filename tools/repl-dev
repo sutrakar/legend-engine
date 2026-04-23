@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+SCRIPT_DIR=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "${SCRIPT_DIR}/.." && pwd)
+
+CACHE_DIR=${LEGEND_ENGINE_DEV_CACHE_DIR:-${REPO_ROOT}/.cache}
+BASE_IMAGE=${LEGEND_ENGINE_DEV_BASE_IMAGE:-docker.io/library/maven:3.9.9-eclipse-temurin-11}
+DEFAULT_MAVEN_OPTS=${LEGEND_ENGINE_DEV_MAVEN_OPTS:--Xmx8g}
+HOME_DIR=${CACHE_DIR}/home
+MAVEN_REPO_LOCAL=${LEGEND_ENGINE_DEV_MAVEN_REPO_LOCAL:-/tmp/legend-engine-cache/home/.m2/repository}
+CONTAINER_REPO_ROOT=/workspaces/legend-engine
+REPL_ASSEMBLY_MODULE=legend-engine-config/legend-engine-repl/legend-engine-repl-app-assembly
+REPL_ASSEMBLY_TARGET_DIR=${CONTAINER_REPO_ROOT}/${REPL_ASSEMBLY_MODULE}/target/repl-app/repl-app
+
+mkdir -p "${HOME_DIR}/.m2/repository"
+
+pull_image() {
+  podman pull "${BASE_IMAGE}"
+}
+
+ensure_image() {
+  if ! podman image exists "${BASE_IMAGE}"; then
+    pull_image
+  fi
+}
+
+run_in_container() {
+  ensure_image
+
+  local podman_args=(
+    run
+    --rm
+    --security-opt label=disable
+    --userns keep-id
+    --volume "${REPO_ROOT}:${CONTAINER_REPO_ROOT}"
+    --volume "${CACHE_DIR}:/tmp/legend-engine-cache"
+    --workdir "${CONTAINER_REPO_ROOT}"
+    --env HOME=/tmp/legend-engine-cache/home
+    --env MAVEN_CONFIG=/tmp/legend-engine-cache/home/.m2
+    --env MAVEN_OPTS="${MAVEN_OPTS:-${DEFAULT_MAVEN_OPTS}}"
+  )
+
+  if [[ -t 0 && -t 1 ]]; then
+    podman_args+=(--interactive --tty)
+  fi
+
+  podman "${podman_args[@]}" "${BASE_IMAGE}" "$@"
+}
+
+run_maven() {
+  run_in_container mvn -ntp -Dmaven.repo.local="${MAVEN_REPO_LOCAL}" "$@"
+}
+
+run_module_maven() {
+  local module_pom=$1
+  shift
+  run_in_container mvn -ntp -Dmaven.repo.local="${MAVEN_REPO_LOCAL}" -f "$module_pom" "$@"
+}
+
+join_exec_args() {
+  local arg escaped quoted=()
+  for arg in "$@"; do
+    escaped=${arg//\\/\\\\}
+    escaped=${escaped//\"/\\\"}
+    quoted+=("\"${escaped}\"")
+  done
+  printf '%s' "${quoted[*]}"
+}
+
+package_repl_assembly() {
+  run_maven -pl "${REPL_ASSEMBLY_MODULE}" -am -DskipTests package
+}
+
+launch_repl_profile() {
+  local profile=$1
+
+  package_repl_assembly
+  run_in_container bash -lc "
+    cd '${REPL_ASSEMBLY_TARGET_DIR}' &&
+    mvn -q -ntp -Dmaven.repo.local='${MAVEN_REPO_LOCAL}' -DforceStdout -P '${profile}' dependency:build-classpath -Dmdep.outputFile='${profile}-classpath.txt' &&
+    mvn -q -ntp -Dmaven.repo.local='${MAVEN_REPO_LOCAL}' -DforceStdout -P '${profile}' -Dexpression=replMainClass help:evaluate -q -DforceStdout --log-file '${profile}-replMainClass.txt' &&
+    exec java -Duser.home='/tmp/legend-engine-cache/home' -cp @'${profile}-classpath.txt' @'${profile}-replMainClass.txt'
+  "
+}
+
+usage() {
+  cat <<'EOF'
+Usage: ./tools/repl-dev <command> [args...]
+
+Commands:
+  pull-image                Pull the Podman image used for Legend Engine REPL work
+  doctor                    Print Java, Maven, and container identity details
+  smoke-protocol            Package a small protocol module to validate the toolchain quickly
+  shell                     Open an interactive shell in the container
+  mvn <args...>             Run Maven in the container
+  build-repl-client         Clean and package the REPL client module and required dependencies
+  test-repl-client          Clean and run tests for the REPL client module and dependencies
+  package-repl-client       Package the REPL client module and dependencies without cleaning
+  package-repl-assembly     Package the REPL assembly module and dependencies
+  run-repl-client           Build the REPL client and launch org.finos.legend.engine.repl.client.Client
+  launch-repl-client        Launch org.finos.legend.engine.repl.client.Client using the installed local Maven repo
+  pmcd-compile <args...>    Run the PMCD compile CLI (--pmcd <path|-> [--pretty])
+  launch-pmcd-compile       Launch the PMCD compile CLI using the installed local Maven repo
+EOF
+}
+
+require_args() {
+  if [[ $# -eq 0 ]]; then
+    usage
+    exit 1
+  fi
+}
+
+main() {
+  require_args "$@"
+
+  case "$1" in
+    build-image)
+      pull_image
+      ;;
+    pull-image)
+      pull_image
+      ;;
+    doctor)
+      run_in_container bash -lc 'id && echo "HOME=$HOME" && java -version && mvn -version'
+      ;;
+    smoke-protocol)
+      run_maven -pl legend-engine-core/legend-engine-core-base/legend-engine-core-language-pure/legend-engine-protocol -am -DskipTests compile
+      ;;
+    shell)
+      run_in_container bash
+      ;;
+    mvn)
+      shift
+      run_maven "$@"
+      ;;
+    build-repl-client)
+      run_maven -pl legend-engine-config/legend-engine-repl/legend-engine-repl-client -am -DskipTests clean package
+      ;;
+    test-repl-client)
+      run_maven -pl legend-engine-config/legend-engine-repl/legend-engine-repl-client -am clean test
+      ;;
+    package-repl-client)
+      run_maven -pl legend-engine-config/legend-engine-repl/legend-engine-repl-client -am -DskipTests package
+      ;;
+    package-repl-assembly)
+      package_repl_assembly
+      ;;
+    run-repl-client)
+      run_maven -pl legend-engine-config/legend-engine-repl/legend-engine-repl-client -am -DskipTests clean install
+      launch_repl_profile default
+      ;;
+    launch-repl-client)
+      launch_repl_profile default
+      ;;
+    pmcd-compile)
+      shift
+      run_maven -pl legend-engine-config/legend-engine-repl/legend-engine-repl-client -am -DskipTests clean install
+      run_module_maven \
+        legend-engine-config/legend-engine-repl/legend-engine-repl-client/pom.xml \
+        -DskipTests \
+        org.codehaus.mojo:exec-maven-plugin:3.6.1:java \
+        -Dexec.mainClass=org.finos.legend.engine.repl.client.PmcdCompileCli \
+        "-Dexec.args=$(join_exec_args "$@")"
+      ;;
+    launch-pmcd-compile)
+      shift
+      run_module_maven \
+        legend-engine-config/legend-engine-repl/legend-engine-repl-client/pom.xml \
+        -DskipTests \
+        org.codehaus.mojo:exec-maven-plugin:3.6.1:java \
+        -Dexec.mainClass=org.finos.legend.engine.repl.client.PmcdCompileCli \
+        "-Dexec.args=$(join_exec_args "$@")"
+      ;;
+    *)
+      usage
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"

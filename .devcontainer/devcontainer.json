@@ -1,0 +1,31 @@
+{
+  "name": "legend-engine",
+  "image": "docker.io/library/maven:3.9.9-eclipse-temurin-11",
+  "workspaceFolder": "/workspaces/legend-engine",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/legend-engine,type=bind",
+  "mounts": [
+    "source=${localWorkspaceFolder}/.cache,target=/tmp/legend-engine-cache,type=bind"
+  ],
+  "runArgs": [
+    "--security-opt=label=disable"
+  ],
+  "containerEnv": {
+    "HOME": "/tmp/legend-engine-cache/home",
+    "MAVEN_CONFIG": "/tmp/legend-engine-cache/home/.m2",
+    "MAVEN_OPTS": "-Xmx8g"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "vscjava.vscode-java-pack",
+        "redhat.vscode-xml",
+        "ms-azuretools.vscode-docker"
+      ],
+      "settings": {
+        "java.configuration.updateBuildConfiguration": "interactive",
+        "maven.terminal.useJavaHome": true
+      }
+    }
+  },
+  "postCreateCommand": "./tools/repl-dev doctor"
+}

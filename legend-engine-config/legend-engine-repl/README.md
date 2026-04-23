@@ -4,6 +4,27 @@
 
 Run the REPL either in IDE (IntelliJ) or run the script in [legend-engine-repl-app-assembly](./legend-engine-repl-app-assembly/assemble) module.
 
+For command-line development without installing Java or Maven on the host, use the container workflow documented in [docs/engineering/guides/repl-dev-container.md](../../docs/engineering/guides/repl-dev-container.md).
+That workflow currently defaults to `MAVEN_OPTS=-Xmx8g`, which is needed for the clean REPL-client package path on this checkout.
+For the exact fresh-clone bootstrap sequence, see [docs/engineering/guides/repl-fresh-clone.md](../../docs/engineering/guides/repl-fresh-clone.md).
+
+To launch the REPL client from the command line in that workflow:
+
+```sh
+./tools/repl-dev run-repl-client
+./tools/repl-dev launch-repl-client
+```
+
+Those wrapper commands now launch the interactive client through the same app-assembly classpath model as `legend-engine-repl-app-assembly/assemble/repl.sh`.
+
+The same container workflow also exposes a non-interactive PMCD compiler:
+
+```sh
+./tools/repl-dev pmcd-compile --pmcd path/to/model.pmcd.json --pretty
+./tools/repl-dev launch-pmcd-compile --pmcd path/to/model.pmcd.json --pretty
+cat path/to/model.pmcd.json | ./tools/repl-dev pmcd-compile --pmcd -
+```
+
 The `legend-engine-repl-app-assembly` allow you to pick which REPL to run: default, relational, datacube, etc.
 
 > The script also allow developers to enable debug on a given port. This allows to run the REPL on an OS native terminal, 
