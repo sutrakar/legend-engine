@@ -1,0 +1,219 @@
+DataSpace Authoring
+
+Purpose
+- `###DataSpace` packages and curates model assets for downstream discovery and governed use.
+- `DataSpace` is not a replacement for mappings, runtimes, services, or diagrams.
+- It is the packaging layer that references and organizes them.
+
+Core Mental Model
+- `DataSpace` is governance/discovery-oriented.
+- It packages:
+  - mappings
+  - runtimes
+  - diagrams
+  - executables
+  - support metadata
+- It does not define those things in place of their native sections.
+
+Minimal Shape
+```pure
+###DataSpace
+DataSpace products::ProductDataSpace
+{
+  executionContexts:
+  [
+    {
+      name: 'Production';
+      mapping: products::ProductionMapping;
+      defaultRuntime: products::ProdRuntime;
+    }
+  ];
+  defaultExecutionContext: 'Production';
+  title: 'Product Data Space';
+  description: 'Curated access to product master data';
+}
+```
+
+Annotations
+- Annotations can appear after `DataSpace` and before the qualified name.
+
+Example
+```pure
+DataSpace <<meta::pure::profiles::typemodifiers.abstract>> {doc.doc = 'bla'} model::dataSpace
+{
+  ...
+}
+```
+
+Main Everyday Areas
+- `executionContexts`
+- `defaultExecutionContext`
+- `title`
+- `description`
+- `diagrams`
+- `elements`
+- `executables`
+- `supportInfo`
+
+Backward-compatible fields still seen in grammar
+- `featuredDiagrams`
+- `groupId`
+- `artifactId`
+- `versionId`
+
+Everyday stance
+- Use `diagrams` as the main current authoring surface.
+- Treat `featuredDiagrams` as backward-compatible shorthand.
+- Treat `groupId`, `artifactId`, and `versionId` as legacy publication coordinates, not preferred current fields.
+
+Richer Example
+```pure
+###DataSpace
+DataSpace model::dataSpace
+{
+  executionContexts:
+  [
+    {
+      name: 'Context 1';
+      description: 'some information about the context';
+      mapping: model::String;
+      defaultRuntime: model::Runtime;
+    }
+  ];
+  defaultExecutionContext: 'Context 1';
+  diagrams:
+  [
+    {
+      title: 'Diag 1';
+      diagram: model::SomeDiag1;
+    }
+  ];
+  elements:
+  [
+    model::Class1,
+    model::Class2,
+    -model::Enum2
+  ];
+}
+```
+
+Execution Contexts
+- An execution context binds a curated name to:
+  - a mapping
+  - a default runtime
+  - optional descriptive metadata
+  - optional test data
+
+Important rule
+- `testData` is a real grammar-visible field, not an implementation detail.
+
+Representative embedded test-data forms
+- `Reference #{ ... }#`
+- `DataspaceTestData #{ ... }#`
+
+Diagrams and Featured Diagrams
+- `diagrams` supports richer entries with:
+  - `title`
+  - optional `description`
+  - `diagram`
+- `featuredDiagrams` is a deprecated/backward-compatible shorthand list.
+
+Backward-compatible featured diagrams
+```pure
+featuredDiagrams:
+[
+  model::Diagram,
+  model::Diagram2
+];
+```
+
+Elements
+- `elements` is not just a positive include list.
+- Current grammar supports positive and negative entries.
+
+Example
+```pure
+elements:
+[
+  model::Class1,
+  model::Class2,
+  -model,
+  -model::Enum2,
+  -model::Assoc
+];
+```
+
+Executables and Query Templates
+- `DataSpace` can carry:
+  - executable references
+  - inline query templates
+  - execution-context routing for those templates
+
+Template example
+```pure
+executables:
+[
+  {
+    id: 1;
+    title: 'Template 1';
+    description: 'description';
+    query: |model::Firm.all()->project([x|$x.id, x|$x.employees.firstName], ['Id', 'Employees/First Name']);
+    executionContextKey: 'Context 1';
+  }
+];
+```
+
+Support Info
+- Support info is not one single shape.
+- Common examples include:
+  - `Email { address: 'someEmail@test.org'; }`
+  - `Combined { documentationUrl: ...; website: ...; faqUrl: ...; supportUrl: ...; emails: [...] }`
+
+Legacy Publishing Coordinates
+- Parser grammar still accepts:
+  - `groupId`
+  - `artifactId`
+  - `versionId`
+- Treat them as backward-compatible metadata, not preferred first-class authoring fields.
+
+Relationship to Diagrams
+- `DataSpace` may reference diagram assets through:
+  - `diagrams`
+  - legacy `featuredDiagrams`
+- The diagram asset itself is still authored elsewhere.
+
+Include and Interaction Notes
+- `DataSpace` can participate in include patterns.
+
+Example
+```pure
+include dataspace model::dataSpace
+```
+
+Boundary Rules
+- `DataSpace` is not where you define mappings.
+- `DataSpace` is not where you define runtimes.
+- `DataSpace` is not where you define services.
+- `DataSpace` packages and curates those assets for governed downstream use.
+
+Authoring Workflow
+1. Build the underlying model, mappings, runtimes, and diagrams first.
+2. Add one execution context.
+3. Set `defaultExecutionContext`.
+4. Add diagrams and curated elements.
+5. Add executables and support info if needed.
+6. Add compatibility-era fields only when they are genuinely required.
+
+Common Mistakes
+- Treating DataSpace as a substitute for mappings or services.
+- Overusing legacy fields when current fields are enough.
+- Forgetting to specify a default execution context.
+- Treating `elements` as positive-only.
+- Confusing packaging/discovery with runtime execution logic.
+
+Checklist
+1. Does each execution context point to a real mapping and runtime?
+2. Is `defaultExecutionContext` set?
+3. Are diagrams and elements curated intentionally?
+4. Are executables tied to the correct execution context?
+5. Is DataSpace being used as a packaging layer rather than a substitute for core sections?

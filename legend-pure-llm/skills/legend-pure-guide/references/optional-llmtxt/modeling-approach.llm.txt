@@ -1,0 +1,1100 @@
+Data Modelling in Pure
+
+Core Mental Model
+- Pure is a typed, executable modeling language.
+- The model does not stop at structure.
+- Business meaning can live in:
+  - derived properties
+  - helper functions
+  - constraints
+- Types and multiplicities are part of ordinary authoring.
+- Absence is modeled through multiplicity, not null.
+- Derivations and constraints live inside the model.
+- Functions and lambdas are normal modeling tools.
+- Pure is expression-oriented and immutable by default.
+- Multiplicity is part of the type story and therefore part of meaning.
+- Most logic is written as expressions over values and collections.
+- The same language can later participate in mappings, runtimes, and services without forcing those concerns into the core model.
+- Good Pure keeps logic close to meaning without turning the model into mutable application code.
+
+Why Pure Exists
+- Many modeling stacks split work across:
+  - one language for structure
+  - one language for validation
+  - one language for query/transformation
+  - one host language for orchestration
+- Pure collapses much of that split into one core language that can express:
+  - domain types
+  - cardinality
+  - derived business values
+  - invariants
+  - reusable logic over model instances
+- Result: readers can answer within one notation:
+  - is this value optional or mandatory
+  - what makes an object valid
+  - how is a label derived
+  - what reusable business rule drives a filter
+
+Why This Design Helps Domain Modeling
+- Clarity:
+  - structural and behavioral meaning can be read together
+- Reuse:
+  - the same derived concepts and helper functions can support constraints, projections, services, and downstream queries without re-inventing the rule in another layer
+- Platform neutrality:
+  - the model can express intent without committing too early to a database, an API shape, or a service boundary
+
+Pure Is Unusual In Four Ways
+1. The model is executable.
+   - Derived meaning belongs in the model.
+   - Model logic is a first-class artifact.
+2. Multiplicity is central.
+   - String[1], String[0..1], String[*] are different contracts.
+3. Absence is usually collection shape, not null.
+   - Optional is usually [0..1].
+   - No value is often [].
+4. Logic is expression-oriented.
+   - Functional, immutable, value-producing.
+   - Collection pipelines are normal.
+
+What Pure Is Not
+- Not Java with unusual punctuation.
+- Not a JSON schema replacement.
+- Not a relational DSL with classes attached.
+- Not a mutable application programming language.
+- Closer to a typed semantic model with executable semantics.
+
+Main Surface and File Shape
+- Core domain modeling belongs in the ###Pure section.
+- Other sections are adjacent surfaces for mapping, runtime, service, relational, data, and delivery concerns.
+- Typical Pure file anatomy:
+  1. ###Pure
+  2. imports for that section
+  3. related declarations grouped by domain concern
+- A file can contain multiple ###... sections.
+- Imports are section-local, not file-global.
+- An import in ###Pure does not carry into ###Mapping.
+- Only wildcard imports are supported.
+
+Minimal ###Pure Example
+```pure
+###Pure
+Class model::Customer
+{
+  customerId: String[1];
+}
+```
+
+Packages and Naming
+- Declaration names are package-qualified.
+- Treat package naming as part of model design.
+- Packages should:
+  - group domain concepts coherently
+  - separate domain from technical support code
+  - make imports predictable
+- Practical conventions:
+  - retail::domain::* for core business model
+  - retail::reference::* for controlled vocabularies and lookup/supporting types
+  - retail::rules::* for top-level helper functions not best expressed as derived properties
+- Packages should communicate boundaries:
+  - domain structure
+  - reusable rule logic
+  - metadata
+  - reference vocabulary
+
+Declaration Forms Modelers Use Most
+- Class
+- Enum
+- Association
+- Profile
+- Function
+- Also relevant in ###Pure when needed:
+  - measures
+  - primitive extensions
+
+Compact Useful Model
+- The smallest valid model is not necessarily the smallest useful one.
+
+```pure
+###Pure
+Enum retail::domain::CustomerStatus
+{
+  PROSPECT,
+  ACTIVE,
+  SUSPENDED
+}
+
+Class retail::domain::Customer
+{
+  customerId: String[1];
+  status: retail::domain::CustomerStatus[1];
+}
+```
+
+Examples of Main Declaration Shapes
+```pure
+Class retail::domain::Customer
+{
+  customerId: String[1];
+  firstName: String[1];
+}
+
+Enum retail::domain::CustomerStatus
+{
+  PROSPECT,
+  ACTIVE,
+  SUSPENDED
+}
+
+Class retail::domain::Order
+{
+  orderId: String[1];
+}
+
+Association retail::domain::CustomerOrder
+{
+  customer: retail::domain::Customer[1];
+  orders: retail::domain::Order[*];
+}
+
+Profile retail::meta::documentation
+{
+  stereotypes: [master];
+  tags: [definition, owner];
+}
+
+function retail::rules::customerLabel(c: retail::domain::Customer[1]): String[1]
+{
+  $c.customerId + ' - ' + $c.firstName
+}
+```
+
+Structure Guidance
+- Keep related domain declarations close when they belong to the same concept slice.
+- Keep imports explicit at section level.
+- Group declarations by business meaning rather than platform mechanics.
+- The file need not define only one element; group related declarations when that improves readability and local coherence.
+
+Business-Shaped File Layout
+```pure
+###Pure
+import retail::reference::*;
+
+Enum retail::reference::OrderStatus
+{
+  DRAFT,
+  PLACED,
+  SHIPPED,
+  CANCELLED
+}
+
+Class retail::domain::OrderLine
+{
+  sku: String[1];
+  quantity: Integer[1];
+  unitPrice: Decimal[1];
+}
+
+Class retail::domain::Order
+{
+  orderId: String[1];
+  status: retail::reference::OrderStatus[1];
+  lines: retail::domain::OrderLine[1..*];
+}
+```
+
+What Lives Outside ###Pure
+- ###Mapping: realization of model elements from a source
+- ###Relational: relational store assets
+- ###Runtime and ###Connection: execution context
+- ###Service: exposed service contracts
+- ###Data: embedded data and fixtures
+- Important, but not the first thing a modeler should learn.
+
+Types and Multiplicity
+- In Pure, a property type without multiplicity is incomplete.
+- Types are never the whole story; multiplicity is equally important.
+- Standard multiplicities:
+  - [1] exactly one
+  - [0..1] optional
+  - [*] zero or more
+  - [1..*] one or more
+  - [n..m] bounded range
+- Read multiplicity as business shape, not syntax trivia.
+
+Multiplicity Example
+```pure
+Class retail::domain::Customer
+{
+  customerId: String[1];
+  preferredName: String[0..1];
+  alternateEmails: String[*];
+  orders: retail::domain::Order[*];
+}
+```
+
+Top and Bottom Types
+- Any:
+  - top type
+  - everything is a subtype of Any
+  - useful for heterogeneous/generic input
+  - pushes narrowing work onto caller/downstream logic
+- Nil:
+  - bottom type
+  - empty collection literals often start as Nil[0]
+  - context widens them to required type
+  - explains why [] type-checks flexibly
+  - rarely written directly
+
+Any Example
+```pure
+function retail::rules::describeValue(value: Any[1]): String[1]
+{
+  $value->toString()
+}
+```
+
+Primitives Commonly Used in Domain Models
+- String
+- Boolean
+- Integer
+- Float
+- Decimal
+- Date
+- DateTime
+- StrictDate
+- StrictTime
+- LatestDate
+
+Typical Typed Properties
+```pure
+customerId: String[1];
+isPreferred: Boolean[1];
+loyaltyPoints: Integer[1];
+discountRate: Decimal[0..1];
+registeredOn: StrictDate[1];
+lastUpdatedAt: DateTime[0..1];
+nextReviewTime: StrictTime[0..1];
+```
+
+Important Type Notes
+- Decimal is precise decimal arithmetic.
+- Float is approximate.
+- Date, StrictDate, and DateTime are related but not interchangeable.
+- The goal is explicit modeling of business values plus visible cardinality.
+
+Optionality and No-Value
+- Pure usually models absence through multiplicity rather than a null value.
+- Optional is generally [0..1].
+- No value is often [].
+- Optional-safe logic must inspect shape before forcing one value.
+
+Optionality Example
+```pure
+Class retail::domain::Customer
+{
+  customerId: String[1];
+  firstName: String[1];
+  preferredName: String[0..1];
+}
+
+function retail::rules::displayPreferredName(c: retail::domain::Customer[1]): String[1]
+{
+  if($c.preferredName->isEmpty(), |$c.firstName, |$c.preferredName->toOne())
+}
+```
+
+Nil and Optional Return
+```pure
+Class retail::domain::Order
+{
+  orderId: String[1];
+  placedAt: StrictDate[1];
+}
+
+function retail::rules::latestHighValueOrder
+(
+  orders: retail::domain::Order[*]
+): retail::domain::Order[0..1]
+{
+  if(
+    $orders->isEmpty(),
+    |[],
+    |$orders->sortBy(o|$o.placedAt)->last()
+  )
+}
+```
+
+Collections
+- Collections are normal, not exceptional.
+- Pure expects many operations to work over collections.
+- Collection transforms are standard business logic, not a separate API/query tier.
+
+Collection Literals
+```pure
+[]
+['A', 'B', 'C']
+[
+  ^retail::domain::OrderLine(sku='A-1', quantity=2, unitPrice=10.50d),
+  ^retail::domain::OrderLine(sku='B-3', quantity=1, unitPrice=25.00d)
+]
+```
+
+Instance Construction
+- Use ^Type(...) to create instances.
+- Useful for:
+  - examples
+  - test fixtures
+  - embedded values
+  - local construction inside functions
+- Reinforces explicit value construction rather than mutable setters.
+
+Instance Example
+```pure
+^retail::domain::Customer(
+  customerId='C-1001',
+  firstName='Ada',
+  lastName='Lovelace'
+)
+```
+
+Values Are Typed and Shaped Simultaneously
+```pure
+Class retail::domain::OrderLine
+{
+  sku: String[1];
+  quantity: Integer[1];
+  unitPrice: Decimal[1];
+  discount: Decimal[0..1];
+}
+```
+
+Multiplicity-Safe Idioms
+- isEmpty()
+- toOne()
+- first()
+- last()
+- size()
+- Discipline:
+  - test optional or collection shape before forcing singularity
+  - use toOne() only when the model/logic genuinely guarantees one value
+
+Safe Examples
+```pure
+if($c.email->isEmpty(), |'no email', |$c.email->toOne())
+$orders->isEmpty()
+$orders->size()
+$orders->sortBy(o|$o.placedAt)->last()
+```
+
+Literal Forms
+```pure
+'Ada'
+42
+3.14
+3.14d
+true
+false
+%2026-04-23
+%2026-04-23T09:30:00+0000
+%09:30:00
+%latest
+```
+- Strings are single-quoted.
+- Date-like literals, including StrictTime, begin with %.
+- %latest is a special built-in literal.
+
+Compact Value Example
+```pure
+###Pure
+Class retail::domain::Customer
+{
+  customerId: String[1];
+  firstName: String[1];
+  lastName: String[1];
+  email: String[0..1];
+  loyaltyTier: String[0..1];
+  tags: String[*];
+}
+
+function retail::rules::emailTarget(c: retail::domain::Customer[1]): String[0..1]
+{
+  if($c.email->isEmpty(), |[], |$c.email->toOne())
+}
+```
+
+Core Modeling Constructs
+- Core toolkit:
+  - classes
+  - enums
+  - associations
+  - inheritance
+  - derived properties
+  - qualified properties
+  - constraints
+  - defaults
+
+Classes
+- Main structured domain types.
+- Good class modeling still requires:
+  - strong names
+  - meaningful boundaries
+  - explicit cardinality
+  - separation of stable concepts from transient delivery concerns
+
+Class Example
+```pure
+Class retail::domain::Customer
+{
+  customerId: String[1];
+  firstName: String[1];
+  lastName: String[1];
+  status: retail::reference::CustomerStatus[1];
+}
+```
+
+Enums
+- Model finite controlled vocabularies.
+- Especially useful for:
+  - statuses
+  - classifications
+  - channel types
+  - lifecycle states
+
+Enum Example
+```pure
+Enum retail::reference::CustomerStatus
+{
+  PROSPECT,
+  ACTIVE,
+  SUSPENDED
+}
+```
+
+Associations
+- Declare bidirectional links between classes.
+- Express domain relationships at model level rather than ad hoc technical foreign-key concepts.
+- Associated properties are navigable in downstream logic.
+
+Association Example
+```pure
+Class retail::domain::Customer
+{
+  customerId: String[1];
+}
+
+Class retail::domain::Order
+{
+  orderId: String[1];
+}
+
+Association retail::domain::CustomerOrder
+{
+  customer: retail::domain::Customer[1];
+  orders: retail::domain::Order[*];
+}
+```
+
+Inheritance
+- Use deliberately when the subtype relationship is real and stable.
+- Affects:
+  - property availability
+  - subtype reasoning
+  - subType(@Type)
+  - cast(@Type)
+  - instanceOf(...)
+- Do not use inheritance merely to avoid repeated fields.
+
+Inheritance Example
+```pure
+Class retail::domain::Party
+{
+  externalId: String[1];
+}
+
+Class retail::domain::Customer extends retail::domain::Party
+{
+  loyaltyNumber: String[0..1];
+}
+```
+
+Derived Properties
+- Use when the logic:
+  - is conceptually part of object meaning
+  - reads naturally as a property
+  - is useful in many downstream places
+- Examples of good fits:
+  - fullName()
+  - isClosed()
+  - netAmount()
+  - preferredContactLabel()
+- If logic is about many objects or reads as an operation, a top-level function is often cleaner.
+
+Derived Property Example
+```pure
+Class retail::domain::Customer
+{
+  firstName: String[1];
+  lastName: String[1];
+
+  fullName()
+  {
+    $this.firstName + ' ' + $this.lastName
+  }: String[1];
+}
+```
+
+Qualified Properties
+- Property-like concepts that take parameters.
+- Best used when the result still reads like a property of the object, but depends on an explicit qualifier.
+- Good use cases:
+  - lookup by type
+  - localized label by locale
+  - filtered subset by category
+- If it starts to feel like general-purpose computation, use a top-level function instead.
+
+Qualified Property Example
+```pure
+Enum retail::reference::SynonymType
+{
+  DISPLAY,
+  SEARCH
+}
+
+Class retail::domain::ProductSynonym
+{
+  type: retail::reference::SynonymType[1];
+  value: String[1];
+}
+
+Class retail::domain::Product
+{
+  sku: String[1];
+  retailSynonyms: retail::domain::ProductSynonym[*];
+
+  synonymByType(type: retail::reference::SynonymType[1])
+  {
+    $this.retailSynonyms->filter(s|$s.type == $type)
+  }: retail::domain::ProductSynonym[*];
+}
+```
+
+Constraints
+- Sit before the property block.
+- Express invariants on the class.
+- Good for truths such as:
+  - closed account must have closure date
+  - preferred customer must have a valid tier
+  - order total must be positive
+- Not a substitute for arbitrary runtime workflow logic.
+
+Constraint Example
+```pure
+Class retail::domain::Order
+[
+  positiveTotal: $this.totalAmount > 0
+]
+{
+  orderId: String[1];
+  totalAmount: Decimal[1];
+}
+```
+
+Defaults
+- Belong on simple properties.
+- Express baseline semantic state.
+- Good uses:
+  - default status
+  - default retry count
+  - default lifecycle flag
+- Bad uses:
+  - hiding important business choices
+  - encoding logic that belongs in a derived property or helper function
+
+Default Example
+```pure
+Class retail::domain::Customer
+{
+  status: retail::reference::CustomerStatus[1] = retail::reference::CustomerStatus.PROSPECT;
+}
+```
+
+Constructs Combined
+```pure
+###Pure
+Enum retail::reference::OrderStatus
+{
+  DRAFT,
+  PLACED,
+  SHIPPED,
+  CANCELLED
+}
+
+Class retail::domain::OrderLine
+{
+  sku: String[1];
+  quantity: Integer[1];
+  unitPrice: Decimal[1];
+
+  lineAmount()
+  {
+    $this.quantity * $this.unitPrice
+  }: Decimal[1];
+}
+
+Class retail::domain::Order
+[
+  mustHaveLines: $this.lines->size() > 0
+]
+{
+  orderId: String[1];
+  status: retail::reference::OrderStatus[1] = retail::reference::OrderStatus.DRAFT;
+  lines: retail::domain::OrderLine[1..*];
+
+  totalAmount()
+  {
+    $this.lines->map(l|$l.lineAmount())->sum()
+  }: Decimal[1];
+}
+```
+
+Executable Modeling
+- Pure is executable because the model may carry logic directly.
+- This is not license to turn the model into arbitrary code.
+- Use the language to express:
+  - derived meaning
+  - checks
+  - reusable transformations
+- Keep executable logic close to domain meaning.
+
+Derived Property vs Function
+- Use a derived property when the result reads like part of the object's meaning.
+- Use a top-level function when the logic is:
+  - reused across many places
+  - naturally about more than one object
+  - better read as a named operation than as a property
+
+Derived Property / Function Example
+```pure
+Enum retail::reference::CustomerStatus
+{
+  PROSPECT,
+  ACTIVE,
+  SUSPENDED
+}
+
+Class retail::domain::Customer
+{
+  firstName: String[1];
+  lastName: String[1];
+  email: String[0..1];
+  loyaltyTier: String[0..1];
+  status: retail::reference::CustomerStatus[1];
+
+  fullName()
+  {
+    $this.firstName + ' ' + $this.lastName
+  }: String[1];
+}
+
+function retail::rules::isPreferred(c: retail::domain::Customer[1]): Boolean[1]
+{
+  !$c.loyaltyTier->isEmpty()
+}
+```
+
+Lambdas
+- Normal modeling tools, especially for collection work.
+- Common forms:
+  - |expr
+  - x|expr
+  - {x, y | expr}
+
+Lambda Examples
+```pure
+$customers->filter(c|$c.status == retail::reference::CustomerStatus.ACTIVE)
+$orders->map(o|$o.orderId)
+$numbers->fold(0, {acc, x | $acc + $x})
+```
+
+let
+- Binds local values inside a function or derived property body.
+- Use to improve clarity by naming intermediate ideas.
+- Do not imitate imperative mutation.
+- let is block-scoped; local name, not mutable slot.
+
+let Example
+```pure
+function retail::rules::displayLabel(c: retail::domain::Customer[1]): String[1]
+{
+  let name = $c.fullName();
+  let tier = if($c.loyaltyTier->isEmpty(), |'Standard', |$c.loyaltyTier->toOne());
+  $name + ' [' + $tier + ']'
+}
+```
+
+if
+- if returns a value.
+- Branch arguments are lambdas because Pure selects which expression to evaluate.
+
+if Examples
+```pure
+if($flag, |'yes', |'no')
+
+function retail::rules::contactEmail(c: retail::domain::Customer[1]): String[0..1]
+{
+  if($c.email->isEmpty(), |[], |$c.email->toOne())
+}
+```
+
+Pipelines
+- Standard Pure style.
+- Not a special query language separate from modeling.
+- Normal mental model:
+  - start from a typed collection
+  - filter or transform it
+  - aggregate or shape it
+
+Pipeline Example
+```pure
+function retail::rules::activeCustomerLabels
+(
+  customers: retail::domain::Customer[*]
+): String[*]
+{
+  $customers
+    ->filter(c|$c.status == retail::reference::CustomerStatus.ACTIVE)
+    ->map(c|$c.fullName())
+    ->distinct()
+    ->sortBy(x|$x)
+}
+```
+
+Small Stdlib Working Set
+- Collection:
+  - filter
+  - map
+  - find
+  - exists
+  - forAll
+  - groupBy
+  - fold
+  - count
+  - size
+  - isEmpty
+  - distinct
+  - sortBy
+  - sum
+  - min
+  - max
+- String:
+  - startsWith
+  - endsWith
+  - contains
+  - substring
+  - joinStrings
+  - toString
+- Numeric and Boolean:
+  - + - * /
+  - sum count min max
+  - && || !
+  - comparison operators
+- Date basics:
+  - date literals such as %2026-04-23
+  - datetime literals
+  - simple comparison and access patterns when modeling rules need them
+
+Executable Slice
+```pure
+###Pure
+Enum retail::reference::CustomerStatus
+{
+  PROSPECT,
+  ACTIVE,
+  SUSPENDED
+}
+
+Class retail::domain::Customer
+{
+  firstName: String[1];
+  lastName: String[1];
+  status: retail::reference::CustomerStatus[1];
+
+  fullName()
+  {
+    $this.firstName + ' ' + $this.lastName
+  }: String[1];
+}
+
+Class retail::domain::Order
+{
+  orderId: String[1];
+  totalAmount: Decimal[1];
+}
+
+function retail::rules::isHighValue(o: retail::domain::Order[1]): Boolean[1]
+{
+  $o.totalAmount >= 1000.00d
+}
+
+function retail::rules::highValueOrderIds
+(
+  orders: retail::domain::Order[*]
+): String[*]
+{
+  $orders
+    ->filter(o|retail::rules::isHighValue($o))
+    ->map(o|$o.orderId)
+    ->sortBy(id|$id)
+}
+
+function retail::rules::statusSummary
+(
+  customers: retail::domain::Customer[*]
+): String[1]
+{
+  let activeCount =
+    $customers->filter(c|$c.status == retail::reference::CustomerStatus.ACTIVE)->count();
+  let total = $customers->count();
+  'Active customers: ' + $activeCount->toString() + ' of ' + $total->toString()
+}
+```
+
+Metadata and Semantics
+- Important topics:
+  - profiles
+  - tagged values and stereotypes
+  - defaults
+  - equality
+  - semantic rules that explain surprising behavior
+
+Profiles
+- Profiles define namespaces for metadata.
+- Better than comments when metadata should be machine-readable and systematic.
+
+Profile Example
+```pure
+Profile retail::meta::documentation
+{
+  stereotypes: [master, derived];
+  tags: [definition, owner];
+}
+
+Class <<retail::meta::documentation.master>>
+      {retail::meta::documentation.definition = 'Primary customer record',
+       retail::meta::documentation.owner = 'Customer Domain'}
+    retail::domain::Customer
+{
+  customerId: String[1];
+}
+```
+
+Stereotypes vs Tags
+- Stereotypes classify something.
+- Tags attach named values to something.
+- Typical stereotypes:
+  - master
+  - deprecated
+  - regulated
+- Typical tags:
+  - definition text
+  - ownership
+  - external code
+  - governance notes
+- Use profiles when metadata has repeatable meaning.
+- Do not create profiles just to store arbitrary prose.
+
+Defaults Revisited
+- Defaults clarify baseline meaning, not just implementation convenience.
+
+Default Baseline Example
+```pure
+Enum retail::reference::CustomerStatus
+{
+  PROSPECT,
+  ACTIVE,
+  SUSPENDED
+}
+
+Class retail::domain::Customer
+{
+  status: retail::reference::CustomerStatus[1] = retail::reference::CustomerStatus.PROSPECT;
+}
+```
+
+Equality
+- Pure supports model-defined equality using the built-in equality profile.
+- Important when business identity differs from object instance identity.
+- Especially relevant for:
+  - master data
+  - reference entities
+  - natural keys
+  - deduplication-sensitive logic
+
+Equality Example
+```pure
+###Pure
+import meta::pure::profiles::*;
+
+Class retail::domain::Product
+{
+  <<equality.Key>> sku: String[1];
+  <<equality.Key>> market: String[1];
+  displayName: String[1];
+}
+```
+
+Metadata + Defaults + Constraints Together
+```pure
+Profile retail::meta::documentation
+{
+  stereotypes: [master];
+  tags: [definition, owner];
+}
+
+Enum retail::reference::AccountStatus
+{
+  OPEN,
+  CLOSED
+}
+
+Class <<retail::meta::documentation.master>>
+    retail::domain::Account
+[
+  closedAccountsNeedDate:
+    $this.status != retail::reference::AccountStatus.CLOSED || !$this.closedOn->isEmpty()
+]
+{
+  accountId: String[1];
+  status: retail::reference::AccountStatus[1] = retail::reference::AccountStatus.OPEN;
+  closedOn: Date[0..1];
+}
+```
+
+Semantic Rules That Matter
+- Function bodies and derived property bodies evaluate to the final expression value.
+- let is block-scoped and immutable.
+- if chooses between value-producing branches.
+- Many modeling bugs are multiplicity mistakes:
+  - treating [0..1] as [1]
+  - forcing a collection to one value without justification
+  - forgetting an aggregation may return optional output
+- Type narrowing tools:
+  - instanceOf tests type membership
+  - subType(@Type) narrows through subtype reasoning
+  - cast(@Type) asserts a type
+
+What Modelers Often Miss
+- Metadata is not decoration.
+- Defaults are part of meaning.
+- Equality needs explicit intent if identity matters.
+
+Patterns
+- Model first, then compute.
+- Decide multiplicity early.
+- Keep reusable logic small.
+- Use pipelines for collection work.
+- Keep imports local and explicit.
+- Use profiles for structured metadata.
+- Keep core model and delivery boundaries separate.
+
+Recommended Workflow
+1. Model core entities.
+2. Decide multiplicities.
+3. Add derived properties and constraints.
+4. Add small reusable helper functions.
+
+Why This Sequence
+- Produces models that stay readable as platform scope grows.
+- Avoids brittle code that discovers domain shape implicitly and patches semantics later with casts and toOne().
+
+Reusable Logic Guidance
+- Prefer small helper functions over giant all-purpose expressions.
+- Benefits:
+  - clearer intent
+  - easier testing and reading
+  - less duplication
+
+Small Helper Example
+```pure
+function retail::rules::isActive(c: retail::domain::Customer[1]): Boolean[1]
+{
+  $c.status == retail::reference::CustomerStatus.ACTIVE
+}
+```
+
+Pipeline Habit Example
+```pure
+$customers
+  ->filter(c|retail::rules::isActive($c))
+  ->map(c|$c.fullName())
+  ->sortBy(x|$x)
+```
+
+Common Mistakes
+- Writing Pure as mutable OO code.
+  - Symptoms:
+    - stepwise local bindings used to imitate mutation
+    - awkward control flow
+    - resistance to pipelines
+  - Correction:
+    - think in values, shapes, and transformations
+- Abusing toOne().
+  - Warning signs:
+    - repeated toOne() on optional values
+    - toOne() used because multiplicity was never thought through
+    - toOne() scattered through logic without prior emptiness checks
+  - Fix:
+    - improve the model shape
+- Mixing object and tabular thinking.
+  - Object-shaped logic: domain navigation and derived meaning
+  - Tabular logic: rows, columns, grouping, projection
+  - Both matter in Legend; they are different mental models
+- Letting platform concerns colonize the model.
+  - Service/runtime/store concerns can dominate explanation too early
+  - Keep the core centered on:
+    - domain structure
+    - multiplicity
+    - derivation
+    - constraints
+    - reusable model logic
+  - Do not confuse:
+    - domain model
+    - store mapping
+    - execution context
+    - service exposure
+
+Good vs Bad Multiplicity Handling
+```pure
+if($c.email->isEmpty(), |'no email', |$c.email->toOne())
+```
+
+```pure
+$c.email->toOne()
+```
+
+Production-Shaped Habit Set
+- make multiplicity decisions early
+- keep core types explicit
+- place derivations close to meaning
+- factor reusable logic into small helpers
+- use profiles for structured metadata
+- keep imports and section boundaries explicit
+- delay wider platform concerns until the core model is solid
+
+Review Checklist
+1. Are the domain types clear?
+2. Are multiplicities doing real semantic work?
+3. Do derivations and constraints express domain truth?
+4. Is reusable logic small and readable?
+5. Are imports and section boundaries explicit?
+6. Are platform concerns kept out of the core narrative where possible?
+
+Summary
+- Pure is executable modeling.
+- Model meaning = structure + multiplicity + derivation + constraints + explicit metadata + small reusable logic.
+- Good Pure is explicit, small, collection-friendly, semantically honest, and bounded.
+- Most bad Pure reduces to one of:
+  - weak multiplicity thinking
+  - imperative habits
+  - blurred boundaries between model and delivery/runtime/platform concerns
+- A clean core model makes the wider Legend stack easier to use later.

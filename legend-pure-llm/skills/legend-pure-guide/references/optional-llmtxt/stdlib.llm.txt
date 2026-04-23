@@ -1,0 +1,416 @@
+Pure Practical Stdlib
+
+Purpose
+- This file covers the practical callable surface needed for modeling and suite authoring.
+- Focus:
+  - collection work
+  - multiplicity hygiene
+  - strings
+  - numbers
+  - booleans
+  - dates and temporal basics
+  - small object-shaping helpers
+- It is not an exhaustive function catalog.
+
+Reading Rule
+- Treat the signatures below as compact authoring signatures.
+- The most important information is:
+  - input shape
+  - output shape
+  - multiplicity
+  - flattening behavior
+
+How to Think About the Stdlib
+- Do not start from package names.
+- Start from the task:
+  - transform collections
+  - manipulate strings
+  - compute numeric values
+  - check booleans
+  - handle dates
+  - shape optional results
+- Pipelines are ordinary Pure syntax, not a special mode.
+
+Collection Work
+
+`filter`
+- Signature: `T[*]->filter(x|Boolean[1]): T[*]`
+- Example:
+```pure
+$people->filter(p|$p.lastName->startsWith('S'))
+```
+- Use when the result should stay collection-shaped.
+
+`map`
+- Signature: `T[*]->map(x|V[*]): V[*]`
+- Example:
+```pure
+$people->map(p|$p.fullName())
+```
+- Important: `map` flattens lambda results. If the lambda returns `V[*]`, the overall result is still one flat `V[*]`.
+
+`find`
+- Signature: `T[*]->find(x|Boolean[1]): T[0..1]`
+- Example:
+```pure
+$people->find(p|$p.id == '123')
+```
+- Prefer this over `filter(...)->first()` when you want at most one logical match.
+
+`exists`
+- Signature: `T[*]->exists(x|Boolean[1]): Boolean[1]`
+- Example:
+```pure
+$people->exists(p|$p.status == demo::Status.ACTIVE)
+```
+
+`forAll`
+- Signature: `T[*]->forAll(x|Boolean[1]): Boolean[1]`
+- Example:
+```pure
+$people->forAll(p|!$p.firstName->isEmpty())
+```
+
+`first`
+- Signature: `T[*]->first(): T[0..1]`
+- Example:
+```pure
+$people->first()
+```
+- Important: `first()` is safe on an empty collection. It does not return `T[1]`.
+
+`last`
+- Signature: `T[*]->last(): T[0..1]`
+- Example:
+```pure
+$people->last()
+```
+
+`at`
+- Signature: `T[*]->at(Integer[1]): T[1]`
+- Example:
+```pure
+$people->at(0)
+```
+- Important: `at()` is positional and not empty-safe. Prefer `first()` or `last()` when that is what you mean.
+
+`size`
+- Signature: `T[*]->size(): Integer[1]`
+- Example:
+```pure
+$people->size()
+```
+
+`isEmpty`
+- Signature: `T[*]->isEmpty(): Boolean[1]`
+- Example:
+```pure
+$people->isEmpty()
+```
+- This is the core defensive check before forcing singularity.
+
+`removeDuplicates`
+- Signature: `T[*]->removeDuplicates(): T[*]`
+- Example:
+```pure
+$people.status->removeDuplicates()
+```
+- Use this instead of inventing SQL-style `distinct()` as a general collection function.
+
+`sortBy`
+- Signature: `T[*]->sortBy(x|K[1]): T[*]`
+- Example:
+```pure
+$people->sortBy(p|$p.lastName)
+```
+- The lambda returns the sort key, not a boolean.
+
+`groupBy`
+- Signature: `T[*]->groupBy(x|K[1]): Map<K, List<T>>[1]`
+- Example:
+```pure
+$people->groupBy(p|$p.status)
+```
+- Important: `groupBy` returns a map-like structure, not another plain `T[*]`.
+
+`fold`
+- Signature: `T[*]->fold({x, acc | ...}, init): V[m]`
+- Native generic form: `fold<T,V|m>(value:T[*], func:Function<{T[1],V[m]->V[m]}>[1], accumulator:V[m]): V[m]`
+- Example:
+```pure
+$numbers->fold({x, acc | $acc + $x}, 0)
+```
+- Important: the lambda shape is `(element, accumulator)`, not `(accumulator, element)`.
+
+`count`
+- Signature: `T[*]->count(): Integer[1]`
+- Example:
+```pure
+$rows->count()
+```
+- Use when you want the number of values. Do not confuse it with summing numeric values.
+
+`sum`
+- Signature: `Number[*]->sum(): Number[1]`
+- Example:
+```pure
+$numbers->sum()
+```
+
+`min`
+- Signature: `Number[*]->min(): Number[1]`
+- Example:
+```pure
+$numbers->min()
+```
+
+`max`
+- Signature: `Number[*]->max(): Number[1]`
+- Example:
+```pure
+$numbers->max()
+```
+
+Multiplicity Hygiene
+- Many Pure bugs are multiplicity bugs.
+- Useful habits:
+  - check `isEmpty()` before forcing `[0..1]`
+  - use `toOne()` only when the logical shape is truly singular
+  - prefer collection transforms over manual index access
+
+`toOne`
+- Signature: `T[*]->toOne(): T[1]`
+- Example:
+```pure
+if($person.age->isEmpty(), |0, |$person.age->toOne())
+```
+- Important: `toOne()` asserts exactly one value at runtime. It is not a convenience conversion.
+
+Safe optional patterns
+```pure
+if($person.age->isEmpty(), |'unknown', |$person.age->toOne()->toString())
+$people->filter(p|!$p.age->isEmpty())
+$people->map(p|$p.age->toOne())
+```
+
+Common mistake
+```pure
+$c.email->toOne()
+```
+
+Better
+```pure
+if($c.email->isEmpty(), |'no email', |$c.email->toOne())
+```
+
+String Work
+
+`startsWith`
+- Signature: `String[1]->startsWith(String[1]): Boolean[1]`
+- Example:
+```pure
+$people->filter(p|$p.firstName->startsWith('A'))
+```
+
+`endsWith`
+- Signature: `String[1]->endsWith(String[1]): Boolean[1]`
+- Example:
+```pure
+$emails->filter(e|$e->endsWith('@example.com'))
+```
+
+`contains`
+- Signature: `String[1]->contains(String[1]): Boolean[1]`
+- Example:
+```pure
+$code->contains('ABC')
+```
+- Important: collection `contains` and string `contains` are different surfaces. Keep the receiver type in mind.
+
+`indexOf`
+- Signature: `String[1]->indexOf(String[1]): Integer[1]`
+- Example:
+```pure
+$email->indexOf('@')
+```
+
+`split`
+- Signature: `String[1]->split(String[1]): String[*]`
+- Example:
+```pure
+$email->split('@')
+```
+
+`substring`
+- Signature: `String[1]->substring(Integer[1], Integer[1]): String[1]`
+- Example:
+```pure
+$code->substring(0, 3)
+```
+- Important: the end index is exclusive.
+
+`joinStrings`
+- Signature: `String[*]->joinStrings(String[1]): String[1]`
+- Common overload: `String[*]->joinStrings(String[1], String[1], String[1]): String[1]`
+- Example:
+```pure
+$names->joinStrings(', ')
+```
+- Use this instead of long `+` chains when assembling text from collections.
+
+`toString`
+- Signature: `Any[1]->toString(): String[1]`
+- Example:
+```pure
+$value->toString()
+```
+- Use for displayable scalar conversion, not as a substitute for explicit domain semantics.
+
+Numbers and Booleans
+
+Numeric operators
+```pure
+$trade.quantity * $trade.price
+$baseAmount + $fee
+$netAmount - $discount
+$ratio / 100
+```
+
+`abs`
+- Signature: `Number[1]->abs(): Number[1]`
+- Example:
+```pure
+$difference->abs()
+```
+
+`round`
+- Signature: `Number[1]->round(): Integer[1]`
+- Example:
+```pure
+$amount->round()
+```
+
+`floor`
+- Signature: `Number[1]->floor(): Integer[1]`
+- Example:
+```pure
+$amount->floor()
+```
+
+`ceil`
+- Signature: `Number[1]->ceil(): Integer[1]`
+- Example:
+```pure
+$amount->ceil()
+```
+
+Boolean operators
+```pure
+$a && $b
+$a || $b
+!$flag
+$value == $otherValue
+$age >= 18
+```
+
+Dates and Temporal Basics
+- Ordinary date forms:
+```pure
+%2024-01-15
+%2024-01-15T10:30:00+0000
+%09:30:00
+%latest
+```
+
+- Important temporal accessors:
+  - `.all()`
+  - `.allVersions()`
+  - `.allVersionsInRange(...)`
+  - `%latest`
+
+Important boundary
+- Ordinary date literals are not the same as temporal milestoning semantics.
+- Temporal accessors depend on temporal modeling context.
+
+Reusable Helper Pattern
+```pure
+function demo::isAdult(p: demo::Person[1]): Boolean[1]
+{
+  !$p.age->isEmpty() && $p.age->toOne() >= 18
+}
+
+function demo::adultNames(people: demo::Person[*]): String[*]
+{
+  $people->filter(p|demo::isAdult($p))->map(p|$p.fullName())
+}
+```
+
+Object-Shaped Expression Helpers
+- These are common but should remain conceptually separate from query grammar details:
+  - `.all()`
+  - `from(mapping, runtime)`
+  - `graphFetch(...)`
+  - `serialize(...)`
+
+Example
+```pure
+demo::Person.all()
+  ->graphFetch(#{demo::Person{firstName,lastName}}#)
+  ->serialize(#{demo::Person{firstName,lastName}}#)
+```
+
+`from`
+- Signature: `T[*]->from(Mapping[1], Runtime[1]): T[*]`
+- Example:
+```pure
+{|
+  demo::Person.all()
+    ->from(demo::PersonMapping, demo::AppRuntime)
+}
+```
+
+Important rule
+- Where `from()` is placed affects pushdown and routing behavior.
+
+Tabular Helpers
+- Once the result should be tabular, switch mental models.
+- Common helpers still matter:
+  - `filter`
+  - `map`
+  - `groupBy`
+  - `count`
+- But row/column shaping is a separate concern from core object navigation.
+
+Good Default Working Set
+- If you know only one practical stdlib slice for day-to-day authoring, know:
+  - `filter`
+  - `map`
+  - `find`
+  - `exists`
+  - `forAll`
+  - `first`
+  - `last`
+  - `size`
+  - `isEmpty`
+  - `removeDuplicates`
+  - `sortBy`
+  - `groupBy`
+  - `fold`
+  - `count`
+  - `sum`
+  - `min`
+  - `max`
+  - `startsWith`
+  - `contains`
+  - `substring`
+  - `joinStrings`
+  - `toString`
+  - `toOne`
+  - `+`, `-`, `*`, `/`
+  - `&&`, `||`, `!`
+
+Checklist
+1. Is the operation really collection-shaped?
+2. Are multiplicities respected before forcing one value?
+3. Would a small helper function make the pipeline clearer?
+4. Is a tabular mental model being mixed into object navigation by mistake?

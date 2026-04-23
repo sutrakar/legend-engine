@@ -1,0 +1,885 @@
+Pure Suite Authoring
+
+Purpose
+- Use this file after understanding the modeling approach.
+- Goal: author a complete Pure modeling suite correctly.
+- In scope:
+  - `###Pure`
+  - `###Data`
+  - `###Relational`
+  - `###ExternalFormat`
+  - `###ServiceStore`
+  - `###Mapping`
+  - `###Connection`
+  - `###Runtime`
+  - `###Service`
+- Out of scope:
+  - deep query design
+  - exhaustive stdlib coverage
+  - DataSpace packaging
+  - HostedService and other activator families
+
+Working Order
+1. Define the core model in `###Pure`.
+2. Define source assets:
+   - `###Relational` for databases
+   - `###ExternalFormat` plus `###ServiceStore` for upstream services
+   - `###Data` for fixtures when needed
+3. Bind source to model in `###Mapping`.
+4. Bind mappings to concrete connections in `###Runtime` and `###Connection`.
+5. Expose the result through `###Service`.
+
+Section Selection
+- Stay in `###Pure` when defining:
+  - classes
+  - enums
+  - associations
+  - inheritance
+  - derived properties
+  - constraints
+  - defaults
+  - functions
+  - profiles and annotations
+- Use `###Data` for embedded fixture payloads and test-oriented data.
+- Use `###Relational` when the source is a database.
+- Use `###ExternalFormat` plus `###ServiceStore` when the upstream source is a REST-like service.
+- Use `###Mapping` to bridge sources to model objects.
+- Use `###Connection` for store-family-specific connection declarations.
+- Use `###Runtime` to bind mappings to concrete connections.
+- Use `###Service` to expose a runtime-backed endpoint.
+
+Imports and File Shape
+- Imports are section-local, not file-global.
+- An import in `###Pure` does not carry into `###Mapping`.
+- Only wildcard imports are supported.
+- A file may contain multiple `###...` sections.
+- Group related declarations by business slice when that improves readability.
+
+Minimal Multi-Section Shape
+```pure
+###Pure
+import demo::reference::*;
+
+Enum demo::reference::Status
+{
+  ACTIVE,
+  INACTIVE
+}
+
+Class demo::domain::Person
+{
+  firstName: String[1];
+  lastName: String[1];
+  status: demo::reference::Status[1];
+}
+
+###Mapping
+import demo::domain::*;
+```
+
+Packages and Naming
+- Use package-qualified names consistently.
+- A practical convention:
+  - `demo::domain::*` for core model
+  - `demo::reference::*` for enums and lookup vocabularies
+  - `demo::rules::*` for top-level helper functions
+  - `demo::db::*` for relational assets
+  - `demo::store::*` for service stores
+  - `demo::service::*` for services
+- Packages should communicate boundaries, not just hierarchy.
+
+Core `###Pure`
+
+Classes
+```pure
+Class demo::domain::Customer
+{
+  customerId: String[1];
+  firstName: String[1];
+  lastName: String[1];
+  email: String[0..1];
+}
+```
+
+Enums
+```pure
+Enum demo::reference::CustomerStatus
+{
+  PROSPECT,
+  ACTIVE,
+  SUSPENDED
+}
+```
+
+Associations
+```pure
+Class demo::domain::Customer
+{
+  customerId: String[1];
+}
+
+Class demo::domain::Order
+{
+  orderId: String[1];
+}
+
+Association demo::domain::CustomerOrder
+{
+  customer: demo::domain::Customer[1];
+  orders: demo::domain::Order[*];
+}
+```
+
+Inheritance
+```pure
+Class demo::domain::Party
+{
+  externalId: String[1];
+}
+
+Class demo::domain::Customer extends demo::domain::Party
+{
+  loyaltyNumber: String[0..1];
+}
+```
+
+Multiplicity
+- Multiplicity is part of the contract:
+  - `[1]` exactly one
+  - `[0..1]` optional
+  - `[*]` zero or more
+  - `[1..*]` one or more
+- Model optionality through multiplicity, not null.
+- Use `[]` as the no-value branch for optional results.
+
+Typed Properties and Values
+```pure
+Class demo::domain::OrderLine
+{
+  sku: String[1];
+  quantity: Integer[1];
+  unitPrice: Decimal[1];
+  discount: Decimal[0..1];
+  placedAt: StrictDate[1];
+}
+```
+
+Common literals
+```pure
+'Ada'
+42
+3.14
+3.14d
+true
+false
+%2026-04-23
+%2026-04-23T09:30:00+0000
+%09:30:00
+%latest
+```
+
+`Any` and `Nil`
+- `Any` is the top type.
+- `Nil` is the bottom type.
+- Empty collection literals often start as `Nil[0]` and widen by context.
+- Use `Any` only when heterogeneous input is intentional.
+
+Derived Properties
+```pure
+Class demo::domain::Customer
+{
+  firstName: String[1];
+  lastName: String[1];
+
+  fullName()
+  {
+    $this.firstName + ' ' + $this.lastName
+  }: String[1];
+}
+```
+
+Qualified Properties
+```pure
+Enum demo::reference::SynonymType
+{
+  DISPLAY,
+  SEARCH
+}
+
+Class demo::domain::ProductSynonym
+{
+  type: demo::reference::SynonymType[1];
+  value: String[1];
+}
+
+Class demo::domain::Product
+{
+  sku: String[1];
+  synonyms: demo::domain::ProductSynonym[*];
+
+  synonymByType(type: demo::reference::SynonymType[1])
+  {
+    $this.synonyms->filter(s|$s.type == $type)
+  }: demo::domain::ProductSynonym[*];
+}
+```
+
+Constraints
+```pure
+Class demo::domain::Order
+[
+  positiveTotal: $this.totalAmount > 0
+]
+{
+  orderId: String[1];
+  totalAmount: Decimal[1];
+}
+```
+
+Defaults
+```pure
+Class demo::domain::Customer
+{
+  status: demo::reference::CustomerStatus[1] = demo::reference::CustomerStatus.PROSPECT;
+}
+```
+
+Functions, Lambdas, `let`, `if`
+```pure
+function demo::rules::displayLabel(c: demo::domain::Customer[1]): String[1]
+{
+  let name = $c.fullName();
+  let email = if($c.email->isEmpty(), |'no email', |$c.email->toOne());
+  $name + ' [' + $email + ']'
+}
+```
+
+Important semantics
+- Function and derived-property bodies evaluate to the final expression value.
+- `let` is block-scoped and immutable.
+- `if` chooses between lambdas and returns a value.
+- Use lambdas freely in collection pipelines.
+
+Profiles, Stereotypes, Tags, Equality
+```pure
+###Pure
+Profile demo::meta::documentation
+{
+  stereotypes: [master];
+  tags: [definition, owner];
+}
+
+import meta::pure::profiles::*;
+
+Class <<demo::meta::documentation.master>>
+      {demo::meta::documentation.definition = 'Primary customer record',
+       demo::meta::documentation.owner = 'Customer Domain'}
+    demo::domain::Customer
+{
+  <<equality.Key>> customerId: String[1];
+  firstName: String[1];
+  lastName: String[1];
+}
+```
+
+Type Narrowing
+- Use `instanceOf` to test type membership.
+- Use `subType(@Type)` for subtype narrowing.
+- Use `cast(@Type)` only when asserting a type intentionally.
+
+`###Data`
+- Use `###Data` for embedded fixtures and test-oriented payloads.
+- Keep it small and local to the model slice under test.
+
+Minimal relational fixture
+```pure
+###Data
+Data demo::PersonSeed
+{
+  Relational
+  #{
+    PersonTable:
+      'id,first_name,last_name,age\n' +
+      '1,Ada,Lovelace,36\n' +
+      '2,Grace,Hopper,47\n';
+  }#
+}
+```
+
+Minimal model-store fixture
+```pure
+###Data
+Data demo::CustomerSeed
+{
+  ModelStore
+  #{
+    demo::domain::Customer:
+    [
+      ^demo::domain::Customer(customerId='C1', firstName='Ada', lastName='Lovelace')
+    ]
+  }#
+}
+```
+
+`###Relational`
+- `###Relational` defines database-side assets.
+- Tables and joins are the minimum surface most suites need.
+- Relational condition syntax is its own language surface.
+
+Minimal database
+```pure
+###Relational
+Database demo::db::AppDatabase
+(
+  Table PersonTable
+  (
+    id         INT PRIMARY KEY,
+    first_name VARCHAR(100),
+    last_name  VARCHAR(100),
+    age        INT
+  )
+)
+```
+
+Join example
+```pure
+###Relational
+Database demo::db::AppDatabase
+(
+  Table PersonTable (id INT PRIMARY KEY, firm_id INT)
+  Table FirmTable   (id INT PRIMARY KEY, legal_name VARCHAR(200))
+
+  Join PersonFirmJoin (PersonTable.firm_id = FirmTable.id)
+)
+```
+
+`###ExternalFormat` and `###ServiceStore`
+- Use these when the upstream source is a REST-like service.
+- Flow:
+  1. model response classes in `###Pure`
+  2. define a binding in `###ExternalFormat`
+  3. define the upstream service in `###ServiceStore`
+  4. map it in `###Mapping`
+  5. bind it in `###Connection` and `###Runtime`
+  6. expose it via `###Service`
+
+Binding example
+```pure
+###ExternalFormat
+Binding demo::ProductBinding
+{
+  contentType   : 'application/json';
+  modelIncludes : [demo::S_Product];
+}
+```
+
+Service store example
+```pure
+###ServiceStore
+ServiceStore demo::store::ProductServiceStore
+(
+  description : 'Product API';
+
+  ServiceGroup ProductServices
+  (
+    path : '/products';
+
+    Service GetAllProducts
+    (
+      path : '/getAllProducts';
+      method : GET;
+      security : [];
+      response : [demo::S_Product <- demo::ProductBinding];
+    )
+  )
+)
+```
+
+`###Mapping`
+- Mapping bridges source assets to model objects.
+- Three common source families for suites:
+  - `Pure`
+  - `Relational`
+  - `ServiceStore`
+
+Pure mapping
+```pure
+###Mapping
+import demo::domain::*;
+
+Mapping demo::ProductMapping
+(
+  TargetProduct : Pure
+  {
+    ~src SourceProduct
+    id        : $src.id,
+    name      : $src.productName,
+    totalCost : $src.unitPrice * $src.quantity
+  }
+)
+```
+
+Pure mapping facts
+- `~src SourceType` declares the source type.
+- `$src` is the current source instance.
+- Right-hand sides are ordinary Pure expressions.
+
+Relational mapping
+```pure
+###Mapping
+import demo::domain::*;
+
+Mapping demo::PersonMapping
+(
+  Person : Relational
+  {
+    ~mainTable [demo::db::AppDatabase]PersonTable
+    firstName : [demo::db::AppDatabase]PersonTable.first_name,
+    lastName  : [demo::db::AppDatabase]PersonTable.last_name,
+    age       : [demo::db::AppDatabase]PersonTable.age
+  }
+)
+```
+
+Relational mapping with `scope(...)`
+```pure
+Person : Relational
+{
+  scope([demo::db::AppDatabase]PersonTable)
+  (
+    firstName : first_name,
+    lastName  : last_name,
+    age       : age
+  )
+}
+```
+
+Join navigation in relational mapping
+```pure
+Person : Relational
+{
+  scope([demo::db::AppDatabase]PersonTable)
+  (
+    firstName : first_name,
+    firm      : [demo::db::AppDatabase]@PersonFirmJoin
+  )
+}
+```
+
+Service store mapping
+```pure
+###Mapping
+Mapping demo::ServiceStoreMapping
+(
+  *demo::S_Product[s_prod_set]: ServiceStore
+  {
+    ~service [demo::store::ProductServiceStore] ProductServices.GetAllProducts
+  }
+)
+```
+
+Mapping guidance
+- Start with the smallest working slice.
+- Do not invent family-specific syntax.
+- For relational mappings, prefer `scope(...)` once the table context is stable.
+- Keep object-shaped model logic out of tabular/store-specific sections.
+
+Mapping includes
+- Mapping includes exist and can be useful in larger stacks.
+- For a first working suite, avoid includes until the base mapping compiles.
+- If you use includes, adapt existing local syntax rather than guessing.
+
+`###Connection`
+- Connection syntax depends on store family.
+- Always provide at least one concrete example for the store family being modeled.
+
+Relational connection with LocalH2
+```pure
+###Connection
+RelationalDatabaseConnection demo::LocalH2Connection
+{
+  store: demo::db::AppDatabase;
+  type: H2;
+  specification: LocalH2
+  {
+    testDataSetupSqls:
+    [
+      'Drop table if exists PersonTable;\n' +
+      'Create Table PersonTable(id INT, first_name VARCHAR(200), last_name VARCHAR(200), age INT);\n' +
+      'Insert into PersonTable (id, first_name, last_name, age) values (1, ''Ada'', ''Lovelace'', 36);\n'
+    ];
+  };
+  auth: DefaultH2;
+}
+```
+
+Service store connection
+```pure
+###Connection
+ServiceStoreConnection demo::ServiceStoreConnection
+{
+  store   : demo::store::ProductServiceStore;
+  baseUrl : 'http://127.0.0.1:9090';
+}
+```
+
+Connection guidance
+- For relational work, the runtime pattern is stable but connection bodies vary by database family.
+- For testable local examples, use `H2` with `LocalH2`.
+- Do not guess unfamiliar connection dialect details.
+
+`###Runtime`
+- Runtime binds mappings to concrete connections.
+- The shape is stable even though connection families differ.
+
+Minimal runtime
+```pure
+###Runtime
+Runtime demo::AppRuntime
+{
+  mappings:
+  [
+    demo::PersonMapping
+  ];
+  connections:
+  [];
+}
+```
+
+Relational runtime
+```pure
+###Runtime
+Runtime demo::RelationalRuntime
+{
+  mappings:
+  [
+    demo::PersonMapping
+  ];
+  connections:
+  [
+    demo::db::AppDatabase:
+    [
+      connection_1: demo::LocalH2Connection
+    ]
+  ];
+}
+```
+
+Service store runtime
+```pure
+###Runtime
+Runtime demo::ServiceStoreRuntime
+{
+  mappings:
+  [
+    demo::ServiceStoreMapping
+  ];
+  connections:
+  [
+    demo::store::ProductServiceStore:
+    [
+      connection_1: demo::ServiceStoreConnection
+    ]
+  ];
+}
+```
+
+Runtime guidance
+- Runtime is where mappings become executable against concrete stores.
+- Keep runtime declarations simple and explicit.
+- Do not mix unrelated mappings into the same runtime until the basic flow works.
+
+`###Service`
+- Service exposes a runtime-backed endpoint model.
+- Minimal everyday fields:
+  - `pattern`
+  - `owners`
+  - `documentation`
+  - `autoActivateUpdates`
+  - `execution: Single`
+  - `query`
+  - `mapping`
+  - `runtime`
+- Tests are important, but not part of the minimal shape.
+
+Minimal service
+```pure
+###Service
+Service demo::PersonService
+{
+  pattern: '/people';
+  owners:
+  [
+    'team-a'
+  ];
+  documentation: 'Returns people';
+  autoActivateUpdates: true;
+  execution: Single
+  {
+    query: |demo::Person.all()
+      ->graphFetch(#{demo::Person{firstName,lastName}}#)
+      ->serialize(#{demo::Person{firstName,lastName}}#);
+    mapping: demo::PersonMapping;
+    runtime: demo::RelationalRuntime;
+  }
+}
+```
+
+Parameterized service query
+```pure
+query: lastName: String[1] | demo::Person.all()
+  ->filter(p|$p.lastName == $lastName)
+  ->graphFetch(#{demo::Person{firstName,lastName}}#)
+  ->serialize(#{demo::Person{firstName,lastName}}#);
+```
+
+Service guidance
+- The service query is still Pure.
+- `graphFetch(...)` and `serialize(...)` make the object-shaped result consumable.
+- Query design itself is a separate concern; keep service examples minimal and readable.
+
+End-to-End Slice: Pure Mapping
+```pure
+###Pure
+Class demo::SourceProduct
+{
+  id: String[1];
+  productName: String[1];
+  unitPrice: Float[1];
+  quantity: Integer[1];
+}
+
+Class demo::TargetProduct
+{
+  id: String[1];
+  name: String[1];
+  totalCost: Float[1];
+}
+
+###Mapping
+import demo::*;
+
+Mapping demo::ProductMapping
+(
+  TargetProduct : Pure
+  {
+    ~src SourceProduct
+    id        : $src.id,
+    name      : $src.productName,
+    totalCost : $src.unitPrice * $src.quantity
+  }
+)
+```
+
+End-to-End Slice: Relational Service
+```pure
+###Pure
+Class demo::Person
+{
+  firstName: String[1];
+  lastName: String[1];
+  age: Integer[0..1];
+}
+
+###Relational
+Database demo::db::AppDatabase
+(
+  Table PersonTable
+  (
+    id         INT PRIMARY KEY,
+    first_name VARCHAR(100),
+    last_name  VARCHAR(100),
+    age        INT
+  )
+)
+
+###Mapping
+import demo::*;
+
+Mapping demo::PersonMapping
+(
+  Person : Relational
+  {
+    scope([demo::db::AppDatabase]PersonTable)
+    (
+      firstName : first_name,
+      lastName  : last_name,
+      age       : age
+    )
+  }
+)
+
+###Connection
+RelationalDatabaseConnection demo::LocalH2Connection
+{
+  store: demo::db::AppDatabase;
+  type: H2;
+  specification: LocalH2
+  {
+    testDataSetupSqls:
+    [
+      'Drop table if exists PersonTable;\n' +
+      'Create Table PersonTable(id INT, first_name VARCHAR(200), last_name VARCHAR(200), age INT);\n' +
+      'Insert into PersonTable (id, first_name, last_name, age) values (1, ''Ada'', ''Lovelace'', 36);\n'
+    ];
+  };
+  auth: DefaultH2;
+}
+
+###Runtime
+Runtime demo::AppRuntime
+{
+  mappings:
+  [
+    demo::PersonMapping
+  ];
+  connections:
+  [
+    demo::db::AppDatabase:
+    [
+      connection_1: demo::LocalH2Connection
+    ]
+  ];
+}
+
+###Service
+Service demo::PersonService
+{
+  pattern: '/people';
+  owners:
+  [
+    'team-a'
+  ];
+  documentation: 'Returns people';
+  autoActivateUpdates: true;
+  execution: Single
+  {
+    query: |demo::Person.all()
+      ->graphFetch(#{demo::Person{firstName,lastName}}#)
+      ->serialize(#{demo::Person{firstName,lastName}}#);
+    mapping: demo::PersonMapping;
+    runtime: demo::AppRuntime;
+  }
+}
+```
+
+End-to-End Slice: Service Store Service
+```pure
+###Pure
+Class demo::S_Product
+{
+  s_productId: String[1];
+  s_productName: String[1];
+  s_description: String[1];
+}
+
+###ExternalFormat
+Binding demo::ProductBinding
+{
+  contentType   : 'application/json';
+  modelIncludes : [demo::S_Product];
+}
+
+###ServiceStore
+ServiceStore demo::store::ProductServiceStore
+(
+  description : 'Product API';
+
+  ServiceGroup ProductServices
+  (
+    path : '/products';
+
+    Service GetAllProducts
+    (
+      path : '/getAllProducts';
+      method : GET;
+      security : [];
+      response : [demo::S_Product <- demo::ProductBinding];
+    )
+  )
+)
+
+###Mapping
+Mapping demo::ServiceStoreMapping
+(
+  *demo::S_Product[s_prod_set]: ServiceStore
+  {
+    ~service [demo::store::ProductServiceStore] ProductServices.GetAllProducts
+  }
+)
+
+###Connection
+ServiceStoreConnection demo::ServiceStoreConnection
+{
+  store   : demo::store::ProductServiceStore;
+  baseUrl : 'http://127.0.0.1:9090';
+}
+
+###Runtime
+Runtime demo::ServiceStoreRuntime
+{
+  mappings:
+  [
+    demo::ServiceStoreMapping
+  ];
+  connections:
+  [
+    demo::store::ProductServiceStore:
+    [
+      connection_1: demo::ServiceStoreConnection
+    ]
+  ];
+}
+
+###Service
+Service demo::ProductShowcaseService
+{
+  pattern: '/showcase/serviceStoreService';
+  owners:
+  [
+    'xyz',
+    'abc'
+  ];
+  documentation: 'Service demonstrating service store use case';
+  autoActivateUpdates: true;
+  execution: Single
+  {
+    query: |demo::S_Product.all()
+      ->graphFetch(#{demo::S_Product{s_productId,s_productName,s_description}}#)
+      ->serialize(#{demo::S_Product{s_productId,s_productName,s_description}}#);
+    mapping: demo::ServiceStoreMapping;
+    runtime: demo::ServiceStoreRuntime;
+  }
+}
+```
+
+Authoring Traps
+- Imports do not cross sections.
+- Multiplicity mistakes are semantic mistakes.
+- Do not abuse `toOne()`.
+- Keep object-shaped and tabular thinking separate.
+- Do not guess family-specific syntax.
+- Do not start with service, runtime, and source declarations all at once.
+- Build the smallest working slice first.
+- Do not force relational mental models onto REST-backed sources.
+
+Good Default Workflow
+1. Model the domain.
+2. Decide multiplicities early.
+3. Add derived properties and constraints.
+4. Define the smallest source section that fits the upstream system.
+5. Write the smallest mapping that compiles.
+6. Add one concrete connection.
+7. Add one runtime.
+8. Add one service.
+9. Expand only after the vertical slice works.
+
+Review Checklist
+1. Are package names and section imports explicit?
+2. Are multiplicities doing real semantic work?
+3. Are derived properties, defaults, and constraints modeling domain truth?
+4. Is the source family chosen correctly?
+5. Does the mapping use the right family syntax?
+6. Does the runtime bind mappings to real connections?
+7. Does the service point to the correct mapping and runtime?
+8. Is the whole suite understandable as one coherent vertical slice?

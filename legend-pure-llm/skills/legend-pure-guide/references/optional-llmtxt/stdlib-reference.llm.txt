@@ -1,0 +1,415 @@
+Pure Stdlib Reference
+
+Purpose
+- This is the denser companion to `stdlib.llm.txt`.
+- Use it when you already know the task and need quick signatures, examples, and common traps.
+
+Collection Functions
+
+`filter`
+- Signature: `filter<T>(value:T[*], func:Function<{T[1]->Boolean[1]}>[1]): T[*]`
+- Example:
+```pure
+$people->filter(p|$p.lastName->startsWith('S'))
+```
+
+`map`
+- Signature: `map<T,V>(value:T[*], func:Function<{T[1]->V[*]}>[1]): V[*]`
+- Example:
+```pure
+$people->map(p|$p.lastName)
+```
+- Trap: `map` flattens.
+
+`fold`
+- Signature: `fold<T,V|m>(value:T[*], func:Function<{T[1],V[m]->V[m]}>[1], accumulator:V[m]): V[m]`
+- Example:
+```pure
+$numbers->fold({x, acc | $acc + $x}, 0)
+```
+- Trap: lambda shape is `(element, accumulator)`.
+
+`find`
+- Signature: `find<T>(value:T[*], func:Function<{T[1]->Boolean[1]}>[1]): T[0..1]`
+- Example:
+```pure
+$people->find(p|$p.id == $targetId)
+```
+
+`exists`
+- Signature: `exists<T>(value:T[*], func:Function<{T[1]->Boolean[1]}>[1]): Boolean[1]`
+- Example:
+```pure
+$people->exists(p|$p.status == demo::Status.ACTIVE)
+```
+
+`forAll`
+- Signature: `forAll<T>(value:T[*], func:Function<{T[1]->Boolean[1]}>[1]): Boolean[1]`
+- Example:
+```pure
+$people->forAll(p|!$p.lastName->isEmpty())
+```
+
+`first`
+- Signature: `first<T>(set:T[*]): T[0..1]`
+- Example:
+```pure
+$people->first()
+```
+- Trap: returns optional, not required singular.
+
+`last`
+- Signature: `last<T>(set:T[*]): T[0..1]`
+- Example:
+```pure
+$people->last()
+```
+
+`at`
+- Signature: `at<T>(set:T[*], index:Integer[1]): T[1]`
+- Example:
+```pure
+$people->at(1)
+```
+- Trap: can fail on out-of-range access.
+
+`size`
+- Signature: `size<T>(set:T[*]): Integer[1]`
+- Example:
+```pure
+$people->size()
+```
+
+`count`
+- Signature: `count(values:Any[*]): Integer[1]`
+- Example:
+```pure
+$people->count()
+```
+
+`isEmpty`
+- Signature: `isEmpty<T>(set:T[*]): Boolean[1]`
+- Example:
+```pure
+$people->isEmpty()
+```
+
+`contains`
+- Signature: `contains<T>(value:T[*], item:T[1]): Boolean[1]`
+- Example:
+```pure
+$statuses->contains(demo::Status.ACTIVE)
+```
+
+`indexOf`
+- Signature: `indexOf<T>(col:T[*], value:T[1]): Integer[1]`
+- Example:
+```pure
+$statuses->indexOf(demo::Status.ACTIVE)
+```
+
+`removeDuplicates`
+- Signature: `removeDuplicates<T>(col:T[*]): T[*]`
+- Example:
+```pure
+$statuses->removeDuplicates()
+```
+- Trap: result ordering should not be relied on unless you sort afterward.
+
+`sortBy`
+- Signature: `T[*]->sortBy(x|K[1]): T[*]`
+- Example:
+```pure
+$people->sortBy(p|$p.lastName)
+```
+
+`sort`
+- Signature: `sort<T>(set:T[*], comp:Function<{T[1],T[1]->Integer[1]}>[1]): T[*]`
+- Example:
+```pure
+$people->sort({a, b |
+  if($a.lastName == $b.lastName, |0, |if($a.lastName < $b.lastName, |-1, |1))
+})
+```
+
+`reverse`
+- Signature: `reverse<T>(set:T[*]): T[*]`
+- Example:
+```pure
+$people->reverse()
+```
+
+`groupBy`
+- Signature: `T[*]->groupBy(x|K[1]): Map<K, List<T>>[1]`
+- Example:
+```pure
+$people->groupBy(p|$p.status)
+```
+- Trap: returns a map-like result, not another plain collection.
+
+`concatenate`
+- Signature: `concatenate<T>(set1:T[*], set2:T[*]): T[*]`
+- Example:
+```pure
+$left->concatenate($right)
+```
+
+`add`
+- Signature: `add<T>(set:T[*], value:T[1]): T[*]`
+- Example:
+```pure
+$statuses->add(demo::Status.ACTIVE)
+```
+
+`take`
+- Signature: `take<T>(set:T[*], count:Integer[1]): T[*]`
+- Example:
+```pure
+$people->take(10)
+```
+
+`drop`
+- Signature: `drop<T>(set:T[*], count:Integer[1]): T[*]`
+- Example:
+```pure
+$people->drop(10)
+```
+
+`slice`
+- Signature: `slice<T>(set:T[*], start:Integer[1], end:Integer[1]): T[*]`
+- Example:
+```pure
+$people->slice(0, 5)
+```
+
+`toOne`
+- Signature: `toOne<T>(set:T[*]): T[1]`
+- Example:
+```pure
+if($nicknames->isEmpty(), |'unknown', |$nicknames->toOne())
+```
+- Trap: throws at runtime if the collection is empty or has more than one value.
+
+String Functions
+
+`substring`
+- Signature: `substring(str:String[1], start:Integer[1], end:Integer[1]): String[1]`
+- Example:
+```pure
+'ABCDE'->substring(1, 3)
+```
+- Trap: end index is exclusive.
+
+`split`
+- Signature: `split(str:String[1], token:String[1]): String[*]`
+- Example:
+```pure
+'a,b,c'->split(',')
+```
+
+`startsWith`
+- Signature: `startsWith(str:String[1], prefix:String[1]): Boolean[1]`
+- Example:
+```pure
+$name->startsWith('A')
+```
+
+`endsWith`
+- Signature: `endsWith(str:String[1], suffix:String[1]): Boolean[1]`
+- Example:
+```pure
+$email->endsWith('@example.com')
+```
+
+`contains`
+- Signature: `contains(str:String[1], substr:String[1]): Boolean[1]`
+- Example:
+```pure
+$code->contains('ABC')
+```
+
+`indexOf`
+- Signature: `indexOf(str:String[1], substr:String[1]): Integer[1]`
+- Example:
+```pure
+$email->indexOf('@')
+```
+
+`length`
+- Signature: `length(str:String[1]): Integer[1]`
+- Example:
+```pure
+$name->length()
+```
+
+`toLower`
+- Signature: `toLower(str:String[1]): String[1]`
+- Example:
+```pure
+$name->toLower()
+```
+
+`toUpper`
+- Signature: `toUpper(str:String[1]): String[1]`
+- Example:
+```pure
+$name->toUpper()
+```
+
+`trim`
+- Signature: `trim(str:String[1]): String[1]`
+- Example:
+```pure
+$raw->trim()
+```
+
+`replace`
+- Signature: `replace(str:String[1], old:String[1], new:String[1]): String[1]`
+- Example:
+```pure
+$code->replace('-', '')
+```
+
+`joinStrings`
+- Signature: `joinStrings(strings:String[*], separator:String[1]): String[1]`
+- Common overload: `joinStrings(strings:String[*], prefix:String[1], separator:String[1], suffix:String[1]): String[1]`
+- Example:
+```pure
+$names->joinStrings(', ')
+```
+
+`toString`
+- Signature: `toString(any:Any[1]): String[1]`
+- Example:
+```pure
+$value->toString()
+```
+
+`toRepresentation`
+- Signature: `toRepresentation(any:Any[1]): String[1]`
+- Example:
+```pure
+$value->toRepresentation()
+```
+
+Numeric and Boolean Functions
+
+`abs`
+- Signature: `abs(Number[1]): Number[1]`
+- Example:
+```pure
+(-5)->abs()
+```
+
+`round`
+- Signature: `round(Number[1]): Integer[1]`
+- Example:
+```pure
+12.6->round()
+```
+
+`floor`
+- Signature: `floor(Number[1]): Integer[1]`
+- Example:
+```pure
+12.6->floor()
+```
+
+`ceil`
+- Signature: `ceil(Number[1]): Integer[1]`
+- Example:
+```pure
+12.1->ceil()
+```
+
+`sum`
+- Signature: `sum(numbers:Number[*]): Number[1]`
+- Example:
+```pure
+[1, 2, 3]->sum()
+```
+
+`min`
+- Signature: `min(numbers:Number[*]): Number[1]`
+- Example:
+```pure
+[1, 2, 3]->min()
+```
+
+`max`
+- Signature: `max(numbers:Number[*]): Number[1]`
+- Example:
+```pure
+[1, 2, 3]->max()
+```
+
+Operators
+- Arithmetic:
+```pure
+$a + $b
+$a - $b
+$a * $b
+$a / $b
+```
+- Boolean:
+```pure
+$a && $b
+$a || $b
+!$flag
+```
+- Comparison:
+```pure
+$x == $y
+$x != $y
+$age >= 18
+$amount < 0
+```
+
+Temporal and Value-Selection Helpers
+
+Date and time literals
+```pure
+%2024-01-15
+%2024-01-15T10:30:00+0000
+%09:30:00
+%latest
+```
+
+Milestoned accessors
+```pure
+demo::Order.all()
+demo::Order.allVersions()
+demo::Order.allVersionsInRange(%2024-01-01, %2024-12-31)
+```
+
+Object and suite-adjacent helpers
+
+`from`
+- Signature: `T[*]->from(Mapping[1], Runtime[1]): T[*]`
+- Example:
+```pure
+{|
+  demo::Person.all()->from(demo::PersonMapping, demo::AppRuntime)
+}
+```
+
+`graphFetch`
+- Example:
+```pure
+demo::Person.all()->graphFetch(#{demo::Person{firstName,lastName}}#)
+```
+
+`serialize`
+- Example:
+```pure
+demo::Person.all()
+  ->graphFetch(#{demo::Person{firstName,lastName}}#)
+  ->serialize(#{demo::Person{firstName,lastName}}#)
+```
+
+Working Rules
+1. Use `find`, `first`, and `isEmpty` to preserve optional semantics.
+2. Use `toOne` only when exact singularity is part of the contract.
+3. Use `map` when you are transforming shape, `filter` when you are selecting, `fold` when you are reducing.
+4. Use `joinStrings` instead of repeated string concatenation over collections.
+5. Switch mental models once the result becomes tabular.
